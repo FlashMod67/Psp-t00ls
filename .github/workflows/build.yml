@@ -1,0 +1,43 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Если в корне репозитория лежит ZIP — распаковываем его и собираем проект из него.
+      # Если ZIP нет — собираем проект прямо из репозитория.
+      - name: Find project (unzip if needed)
+        run: |
+          SRC="$GITHUB_WORKSPACE"
+          if ls ./*.zip >/dev/null 2>&1; then
+            mkdir -p "$RUNNER_TEMP/src"
+            for z in ./*.zip; do unzip -oq "$z" -d "$RUNNER_TEMP/src"; done
+            SRC="$RUNNER_TEMP/src"
+          fi
+          SETTINGS=$(find "$SRC" -name settings.gradle.kts | head -n1)
+          if [ -z "$SETTINGS" ]; then echo "settings.gradle.kts не найден"; exit 1; fi
+          echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
+      - name: Build debug APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PSP-TOOLS-apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk 
